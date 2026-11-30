@@ -64,6 +64,17 @@ The commit matcher recognises `git commit`, `git commit -m …`, `git -C <dir> c
 
 If you legitimately need to commit while tasks are pending (rare — usually the right move is to close the loop), commit through a path the hook doesn't gate, or resolve the tasks first. There is no opt-out flag; the CI `musts validate` check still enforces the loop on the PR.
 
+## Work only a validator can close
+
+Some tasks can only be closed after the work is committed and pushed (for example, a validator that records results against the commit). Blocking the commit on them deadlocks the implementer. A repo declares them in `.musts/validator-owned`, one task id per line (`#` starts a comment):
+
+```
+# closed by the validator after the commit
+agent-root
+```
+
+The hook lets a commit through only when **every** pending task is listed there. Any other pending task, a missing file, or an unreadable report blocks as usual. Requires `jq`.
+
 ## Uninstall
 
 ```text

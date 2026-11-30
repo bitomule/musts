@@ -237,3 +237,84 @@ fn non_commit_git_commands_are_ignored() {
     let (code, _) = run_hook(musts_repo.path(), "git log --grep=\"git commit\"");
     assert_eq!(code, 0, "`git log` must never be treated as a commit");
 }
+
+fn declare_validator_owned(repo: &Path, ids: &str) {
+    fs::create_dir_all(repo.join(".musts")).unwrap();
+    fs::write(
+        repo.join(".musts/validator-owned"),
+        format!("# closed by the validator\n{ids}\n"),
+    )
+    .unwrap();
+}
+
+/// A repo whose only pending task is the `agent` one.
+fn agent_only_repo(dir: &Path) {
+    git(dir, &["init", "-q", "-b", "main"]);
+    dirty_musts_repo_manifest_only(dir);
+}
+
+/// A repo with two pending tasks: `agent-root` and `bazel-test-root`.
+fn agent_and_bazel_repo(dir: &Path) {
+    git(dir, &["init", "-q", "-b", "main"]);
+    fs::write(
+        dir.join("MUSTS.yml"),
+        r#"version: 1
+checks:
+  contract:
+    uses: agent
+    with:
+      facts:
+        - "Someone checked this."
+  suite:
+    uses: bazel/test
+    with:
+      targets:
+        - //a:b
+"#,
+    )
+    .unwrap();
+}
+
+/// The implementer deadlock: the only pending task is one the validator
+/// closes after the work is committed. The repo declares it, so the commit
+/// must go through.
+#[test]
+#[serial]
+fn commit_is_allowed_when_only_validator_owned_work_is_pending() {
+    let repo = TempDir::new().unwrap();
+    agent_only_repo(repo.path());
+    declare_validator_owned(repo.path(), "agent-root");
+
+    let (code, stderr) = run_hook(repo.path(), "git commit -m 'wip'");
+    assert_eq!(
+        code, 0,
+        "validator-owned pending work must not block; hook said:\n{stderr}"
+    );
+}
+
+/// Declaring one task does not excuse the others.
+#[test]
+#[serial]
+fn commit_is_blocked_when_other_work_is_pending_besides_the_validators() {
+    let repo = TempDir::new().unwrap();
+    agent_and_bazel_repo(repo.path());
+    declare_validator_owned(repo.path(), "agent-root");
+
+    let (code, stderr) = run_hook(repo.path(), "git commit -m 'wip'");
+    assert_eq!(code, 2, "other pending work must still block");
+    assert!(
+        stderr.contains("bazel-test-root"),
+        "the blocking message should name the pending task, got:\n{stderr}"
+    );
+}
+
+/// Without a declaration nothing is validator-owned.
+#[test]
+#[serial]
+fn commit_is_blocked_when_nothing_is_declared_validator_owned() {
+    let repo = TempDir::new().unwrap();
+    agent_only_repo(repo.path());
+
+    let (code, _) = run_hook(repo.path(), "git commit -m 'wip'");
+    assert_eq!(code, 2);
+}

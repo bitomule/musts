@@ -225,6 +225,26 @@ if [ "$status" -eq 0 ]; then
   exit 0
 fi
 
+# --- Work only the validator can close -------------------------------------
+# A repo may declare, in `.musts/validator-owned` (one task id per line,
+# `#` comments), tasks that are closed by a validator *after* the work is
+# committed. Blocking the commit on those would deadlock the implementer,
+# so they are let through — but only when every pending task is declared.
+# Any other pending task, a missing file, or an unreadable report blocks
+# exactly as before.
+owned_file="$found/.musts/validator-owned"
+if [ -f "$owned_file" ] && command -v jq >/dev/null 2>&1; then
+  pending_ids="$(cd "$found" && musts validate --json 2>/dev/null | jq -r '.tasks[]?.id' 2>/dev/null)"
+  if [ -n "$pending_ids" ]; then
+    owned="$(sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$owned_file" | grep -v '^$')"
+    unowned="$(printf '%s\n' "$pending_ids" | grep -vxF -f <(printf '%s\n' "$owned"))"
+    if [ -z "$unowned" ]; then
+      echo "musts: committing with work left for the validator: $(printf '%s' "$pending_ids" | tr '\n' ' ')" >&2
+      exit 0
+    fi
+  fi
+fi
+
 {
   echo "musts validate reports pending work — resolve it before committing:"
   echo
