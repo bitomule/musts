@@ -66,14 +66,14 @@ If you legitimately need to commit while tasks are pending (rare — usually the
 
 ## Work only a validator can close
 
-Some tasks can only be closed after the work is committed and pushed (for example, a validator that records results against the commit). Blocking the commit on them deadlocks the implementer. A repo declares them in `.musts/validator-owned`, one task id per line (`#` starts a comment):
+Some tasks can only be closed after the work is committed and pushed (for example, a validator that records results against the commit). Blocking the commit on them deadlocks the implementer. A repo declares them in `.musts/validator-owned`, one check id per line, as listed under `satisfies` in `musts validate --json` (`#` starts a comment):
 
 ```
 # closed by the validator after the commit
-agent-root
+root/contract
 ```
 
-The hook lets a commit through only when **every** pending task is listed there. Any other pending task, a missing file, or an unreadable report blocks as usual. Requires `jq`.
+The hook lets a commit through only when **every** pending check is listed there (checks of one extension share a task, so one declared check never excuses another). Any other pending check, a missing file, or an unreadable report blocks as usual. Requires `jq`.
 
 ## Uninstall
 

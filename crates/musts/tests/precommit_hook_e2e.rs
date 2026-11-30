@@ -283,7 +283,7 @@ checks:
 fn commit_is_allowed_when_only_validator_owned_work_is_pending() {
     let repo = TempDir::new().unwrap();
     agent_only_repo(repo.path());
-    declare_validator_owned(repo.path(), "agent-root");
+    declare_validator_owned(repo.path(), "root/contract");
 
     let (code, stderr) = run_hook(repo.path(), "git commit -m 'wip'");
     assert_eq!(
@@ -298,7 +298,7 @@ fn commit_is_allowed_when_only_validator_owned_work_is_pending() {
 fn commit_is_blocked_when_other_work_is_pending_besides_the_validators() {
     let repo = TempDir::new().unwrap();
     agent_and_bazel_repo(repo.path());
-    declare_validator_owned(repo.path(), "agent-root");
+    declare_validator_owned(repo.path(), "root/contract");
 
     let (code, stderr) = run_hook(repo.path(), "git commit -m 'wip'");
     assert_eq!(code, 2, "other pending work must still block");
@@ -317,4 +317,34 @@ fn commit_is_blocked_when_nothing_is_declared_validator_owned() {
 
     let (code, _) = run_hook(repo.path(), "git commit -m 'wip'");
     assert_eq!(code, 2);
+}
+
+/// Musts merges the checks of one extension into one task. Declaring one
+/// of two merged checks must not excuse the other.
+#[test]
+#[serial]
+fn declaring_one_of_two_merged_checks_still_blocks() {
+    let repo = TempDir::new().unwrap();
+    git(repo.path(), &["init", "-q", "-b", "main"]);
+    fs::write(
+        repo.path().join("MUSTS.yml"),
+        r#"version: 1
+checks:
+  mine:
+    uses: bazel/test
+    with:
+      targets:
+        - //a:b
+  other:
+    uses: bazel/test
+    with:
+      targets:
+        - //c:d
+"#,
+    )
+    .unwrap();
+    declare_validator_owned(repo.path(), "root/mine");
+
+    let (code, _) = run_hook(repo.path(), "git commit -m 'wip'");
+    assert_eq!(code, 2, "an undeclared check in the same task must block");
 }
