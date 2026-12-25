@@ -20,7 +20,7 @@ The single hard rule of musts:
    - **Deterministic** (`do:` is a plain command — `cargo/*`, `bazel/{build,test}`): run `musts run <task-id>`. musts executes the command, checks the real exit code, and records evidence for you — no re-running to satisfy the loop. A non-zero exit prints the last 6000 characters of the output (with the path of the full log) and records nothing. Re-running on files that have not changed returns that failure without executing anything; `--force` executes anyway. Fix and re-run.
      For a `bazel/test` task, Bazel's own test cache means a second `musts run` after a passing run does not execute the tests again; the output says how many came from the cache.
    - **Judgment** (`agent`, `mav`): perform the validation yourself and record evidence (step 7).
-4. If multiple judgment tasks are independent, use subagents in parallel — but **not** when the underlying tool is single-resource (simulators, local servers, build locks, shared databases). When in doubt, run sequentially.
+4. Do small judgment tasks yourself. If several are independent and each takes substantial work, use subagents in parallel — but **not** when the underlying tool is single-resource (simulators, local servers, build locks, shared databases). When in doubt, run sequentially.
 5. If one task `satisfies` multiple checks, execute it **once**. Do not split.
 6. **Do not invent evidence requirements.** Use the `evidence:` and `submit:` lines in the task report. Asset kinds and the `text` requirement are extension-defined.
 7. **Record evidence** (judgment checks) with:
@@ -29,7 +29,7 @@ The single hard rule of musts:
    musts evidence <task-id> --text "<one-line summary>" --asset <path>...
    ```
 
-   The `<task-id>` comes from the report. `--asset` may repeat. Assets are validated **in place** — musts no longer archives them; the committed `.musts/ledger/` is the record. Keep logs outside the workspace so edits don't perturb the scope hash.
+   The `<task-id>` comes from the report. `--asset` may repeat. Assets are validated **in place** and not copied anywhere; the committed `.musts/ledger/` is the record. Keep logs outside the workspace so edits don't perturb the scope hash.
 8. If `musts run`/`musts evidence` exits non-zero, **read the error**:
    - Exit **1** = the command failed (`musts run`) or the extension rejected the evidence (missing kind, zero-byte file, failure markers in the log). Fix and re-run.
    - Exit **2 with "stale"** = files inside this task's scopes changed after the task was issued. Re-run `musts validate` and follow the fresh task list.
