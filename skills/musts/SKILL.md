@@ -48,8 +48,10 @@ Each task in the report tells you:
 
 - **Task id** — passed to `musts run` or `musts evidence`.
 - **do** — exactly what to run.
+- **run** — the `musts run` command for that task (runnable checks only).
 - **evidence** — what to attach when recording (judgment checks only).
-- **submit** — the `musts evidence` command shape for that task.
+- **submit** — the `musts evidence` command shape for that task (judgment
+  checks only).
 
 Do not invent extra steps. Do not skip required evidence.
 
@@ -61,8 +63,11 @@ musts run cargo-test-root
 
 - Executes the task's command from the workspace root, captures the log
   outside the workspace, and — on exit 0 — records evidence automatically.
-- On a non-zero exit it prints the output and records nothing: fix the
-  failure and re-run.
+- On a non-zero exit it prints the last 6000 characters of the output and
+  the path of the full log, and records nothing: fix the failure and re-run.
+- Re-running a failed task on files that have not changed returns the same
+  failure without executing anything. If the cause was outside those files
+  (a missing tool, a full disk), pass `--force` to execute it again.
 - Refuses judgment tasks (`agent`, `mav`) and any check provided by an
   installed extension — use `musts evidence` for those.
 
@@ -74,7 +79,8 @@ passing run is cheap; the output says how many tests came from the cache.
 
 ## Dispatching to subagents
 
-When the report has multiple independent judgment tasks:
+Do small judgment tasks yourself. When the report has several independent
+ones that each take substantial work:
 
 - Dispatch each to its own subagent in a single batch.
 - Each subagent runs **one** task's work, captures any asset, and returns
@@ -117,9 +123,8 @@ musts evidence <task-id> \
 ```
 
 - `--asset` repeats. Attach every file the report's `evidence:` line asks for.
-- The asset is validated **in place** and not copied anywhere — musts no
-  longer archives evidence under `.musts/evidence/`. The ledger
-  (`.musts/ledger.lock.yaml`) is the record.
+- The asset is validated **in place** and not copied anywhere. The
+  committed ledger (`.musts/ledger/`, one file per check) is the record.
 - Prefer asset files **outside the workspace** (e.g. `$TMPDIR`): a log
   written inside the workspace mutates the scope hash and can invalidate
   the task you're closing.
@@ -138,7 +143,7 @@ musts evidence <task-id> \
 - Don't skip the loop because "the change is trivial". Every task in the
   report is dirty per the ledger; run it, submit evidence, or fix the
   underlying issue.
-- Don't hand-edit `.musts/ledger.lock.yaml`. `musts run` / `musts evidence`
+- Don't hand-edit the files in `.musts/ledger/`. `musts run` / `musts evidence`
   are the only writers.
 
 ## Writing or editing a `MUSTS.yml`
@@ -225,10 +230,10 @@ git add .mustsignore
 ```
 
 **Commit `.mustsignore`.** If it isn't committed, two clones produce
-different scope hashes for the same code and the lock stops
+different scope hashes for the same code and the ledger stops
 reproducing. After adding patterns, run `musts validate` once: any
 check whose scope contents change re-opens, so submit evidence for
-those tasks, then commit the refreshed `.musts/ledger.lock.yaml`.
+those tasks, then commit the refreshed `.musts/ledger/`.
 
 Gotcha: standard gitignore rule. If you ignore a directory (`fixtures/`),
 you cannot re-include children with `!fixtures/keep`. Use a file-pattern
